@@ -1,0 +1,554 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { StorageService } from '../services/storageService';
+import { Guest, Photo, PixConfig } from '../types';
+import { Lock, LogOut, Trash2, Settings, Key, Check, Users, Image as ImageIcon, Gift, Upload, MessageCircle, X, Heart } from 'lucide-react';
+
+type AdminTab = 'GUESTS' | 'PHOTOS' | 'SETTINGS';
+
+const AdminPanel: React.FC = () => {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  
+  const [activeTab, setActiveTab] = useState<AdminTab>('GUESTS');
+  
+  // Data States
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
+  
+  // Settings States
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [settingsMsg, setSettingsMsg] = useState({ text: '', type: '' });
+  
+  // Pix Settings States
+  const [pixKey, setPixKey] = useState('');
+  const [pixQrCode, setPixQrCode] = useState('');
+  const pixFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Cover Photo State
+  const [coverPhoto, setCoverPhoto] = useState('');
+  const coverPhotoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const storedPassword = StorageService.getAdminPassword();
+    if (username === 'admin' && password === storedPassword) {
+      setIsAuthenticated(true);
+      loadData();
+      loadSettingsData();
+      setError('');
+    } else {
+      setError('Credenciais inválidas');
+    }
+  };
+
+  const loadData = () => {
+    setGuests(StorageService.getGuests());
+    setPhotos(StorageService.getPhotos());
+  };
+  
+  const loadSettingsData = () => {
+      const config = StorageService.getPixConfig();
+      setPixKey(config.pixKey);
+      setPixQrCode(config.qrCodeBase64);
+      setCoverPhoto(StorageService.getCoverPhoto());
+  };
+
+  // --- Guest Actions ---
+  const handleDeleteGuest = (id: string) => {
+    if (window.confirm('Tem certeza que deseja remover este convidado?')) {
+      StorageService.deleteGuest(id);
+      loadData();
+    }
+  };
+
+  // --- Photo Actions ---
+  const handleDeletePhoto = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation(); // Prevent bubbling issues
+    if (window.confirm('Tem certeza que deseja excluir esta foto permanentemente?')) {
+      const updatedPhotos = StorageService.deletePhoto(id);
+      setPhotos(updatedPhotos);
+      if (selectedPhoto?.id === id) {
+          setSelectedPhoto(null);
+      }
+    }
+  };
+
+  const handleDeleteComment = (photoId: string, commentId: string) => {
+      if (window.confirm('Excluir este comentário?')) {
+          const updatedPhotos = StorageService.deleteComment(photoId, commentId);
+          setPhotos(updatedPhotos);
+          
+          // Update the selected photo in the modal view
+          const updatedSelected = updatedPhotos.find(p => p.id === photoId);
+          if (updatedSelected) {
+              setSelectedPhoto(updatedSelected);
+          }
+      }
+  };
+
+  // --- Settings Actions ---
+  const handleChangePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword.trim()) {
+        setSettingsMsg({ text: 'A senha não pode ser vazia.', type: 'error' });
+        return;
+    }
+    if (newPassword !== confirmPassword) {
+        setSettingsMsg({ text: 'As senhas não coincidem.', type: 'error' });
+        return;
+    }
+    
+    StorageService.setAdminPassword(newPassword);
+    setSettingsMsg({ text: 'Senha de administrador atualizada!', type: 'success' });
+    setNewPassword('');
+    setConfirmPassword('');
+    setTimeout(() => setSettingsMsg({ text: '', type: '' }), 3000);
+  };
+
+  const handlePixUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (e.target.files && e.target.files[0]) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+              setPixQrCode(reader.result as string);
+          };
+          reader.readAsDataURL(e.target.files[0]);
+      }
+  };
+
+  const handleSavePix = () => {
+      StorageService.savePixConfig({ pixKey, qrCodeBase64: pixQrCode });
+      setSettingsMsg({ text: 'Configurações do PIX salvas!', type: 'success' });
+      setTimeout(() => setSettingsMsg({ text: '', type: '' }), 3000);
+  };
+
+  const handleCoverPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            const result = reader.result as string;
+            setCoverPhoto(result);
+            StorageService.saveCoverPhoto(result);
+            setSettingsMsg({ text: 'Foto da capa atualizada!', type: 'success' });
+            setTimeout(() => setSettingsMsg({ text: '', type: '' }), 3000);
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    }
+  };
+
+  const handleRemoveCoverPhoto = () => {
+      setCoverPhoto('');
+      StorageService.saveCoverPhoto('');
+      setSettingsMsg({ text: 'Foto da capa removida.', type: 'success' });
+      setTimeout(() => setSettingsMsg({ text: '', type: '' }), 3000);
+  };
+
+  const totalAdults = guests.reduce((sum, g) => sum + g.adults, 0);
+  const totalKids = guests.reduce((sum, g) => sum + g.children, 0);
+
+  if (!isAuthenticated) {
+    return (
+      <div className="max-w-sm mx-auto mt-10 p-6 bg-white rounded-lg shadow-xl border-t-4 border-blue-900">
+        <div className="flex justify-center mb-4">
+          <div className="p-3 bg-blue-100 rounded-full">
+            <Lock className="w-6 h-6 text-blue-900" />
+          </div>
+        </div>
+        <h2 className="text-center text-xl font-bold text-blue-900 mb-4">Área Restrita</h2>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="text-sm font-medium">Usuário</label>
+            <input 
+              type="text" 
+              value={username} 
+              onChange={e => setUsername(e.target.value)}
+              className="w-full border p-2 rounded mt-1"
+              placeholder="admin"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium">Senha</label>
+            <input 
+              type="password" 
+              value={password} 
+              onChange={e => setPassword(e.target.value)}
+              className="w-full border p-2 rounded mt-1"
+            />
+          </div>
+          {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+          <button type="submit" className="w-full bg-blue-900 text-white py-2 rounded hover:bg-blue-800">
+            Entrar
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto bg-white shadow-lg rounded-lg overflow-hidden mb-20">
+      {/* Header */}
+      <div className="bg-blue-900 text-white p-6 flex justify-between items-center">
+        <div>
+          <h2 className="text-2xl font-serif-display">Painel Administrativo</h2>
+          <p className="text-blue-200 text-sm">Olá, {username}</p>
+        </div>
+        <button 
+            onClick={() => setIsAuthenticated(false)} 
+            className="p-2 rounded-full text-blue-200 hover:text-white hover:bg-blue-800"
+            title="Sair"
+        >
+            <LogOut className="w-6 h-6" />
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b bg-gray-50">
+          <button 
+            onClick={() => setActiveTab('GUESTS')}
+            className={`flex-1 py-4 text-sm font-bold uppercase tracking-wide flex items-center justify-center space-x-2 ${activeTab === 'GUESTS' ? 'bg-white text-pink-600 border-b-2 border-pink-600' : 'text-gray-500 hover:bg-gray-100'}`}
+          >
+              <Users className="w-4 h-4" />
+              <span>Convidados</span>
+          </button>
+          <button 
+            onClick={() => setActiveTab('PHOTOS')}
+            className={`flex-1 py-4 text-sm font-bold uppercase tracking-wide flex items-center justify-center space-x-2 ${activeTab === 'PHOTOS' ? 'bg-white text-pink-600 border-b-2 border-pink-600' : 'text-gray-500 hover:bg-gray-100'}`}
+          >
+              <ImageIcon className="w-4 h-4" />
+              <span>Fotos</span>
+          </button>
+          <button 
+            onClick={() => setActiveTab('SETTINGS')}
+            className={`flex-1 py-4 text-sm font-bold uppercase tracking-wide flex items-center justify-center space-x-2 ${activeTab === 'SETTINGS' ? 'bg-white text-pink-600 border-b-2 border-pink-600' : 'text-gray-500 hover:bg-gray-100'}`}
+          >
+              <Settings className="w-4 h-4" />
+              <span>Configurações</span>
+          </button>
+      </div>
+
+      {/* Content */}
+      <div className="p-6">
+        
+        {/* GUESTS TAB */}
+        {activeTab === 'GUESTS' && (
+            <div className="animate-fade-in">
+                <div className="grid grid-cols-3 gap-4 mb-6">
+                    <div className="bg-blue-50 p-4 rounded border border-blue-100 text-center">
+                    <p className="text-gray-500 text-xs uppercase tracking-wide">Total Confirmado</p>
+                    <p className="text-3xl font-bold text-blue-900">{guests.length}</p>
+                    </div>
+                    <div className="bg-pink-50 p-4 rounded border border-pink-100 text-center">
+                    <p className="text-gray-500 text-xs uppercase tracking-wide">Adultos</p>
+                    <p className="text-3xl font-bold text-pink-600">{totalAdults}</p>
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded border border-blue-100 text-center">
+                    <p className="text-gray-500 text-xs uppercase tracking-wide">Crianças</p>
+                    <p className="text-3xl font-bold text-blue-500">{totalKids}</p>
+                    </div>
+                </div>
+
+                <div className="overflow-x-auto border rounded-lg">
+                    <table className="w-full text-left">
+                    <thead className="bg-gray-100 border-b">
+                        <tr>
+                        <th className="p-4 font-semibold text-gray-600 text-sm">Nome</th>
+                        <th className="p-4 font-semibold text-gray-600 text-sm">Adultos</th>
+                        <th className="p-4 font-semibold text-gray-600 text-sm">Crianças</th>
+                        <th className="p-4 font-semibold text-gray-600 text-sm hidden md:table-cell">Mensagem</th>
+                        <th className="p-4 font-semibold text-gray-600 text-sm">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                        {guests.length === 0 ? (
+                        <tr>
+                            <td colSpan={5} className="p-8 text-center text-gray-500">Nenhuma confirmação ainda.</td>
+                        </tr>
+                        ) : (
+                        guests.map(guest => (
+                            <tr key={guest.id} className="hover:bg-gray-50 transition-colors">
+                            <td className="p-4 font-medium text-gray-800">{guest.name}</td>
+                            <td className="p-4 text-gray-600">{guest.adults}</td>
+                            <td className="p-4 text-gray-600">{guest.children}</td>
+                            <td className="p-4 text-gray-500 text-sm italic truncate max-w-xs hidden md:table-cell">
+                                {guest.message || "-"}
+                            </td>
+                            <td className="p-4">
+                                <button 
+                                onClick={() => handleDeleteGuest(guest.id)}
+                                className="text-red-400 hover:text-red-600 p-2 rounded-full hover:bg-red-50"
+                                title="Remover"
+                                >
+                                <Trash2 className="w-5 h-5" />
+                                </button>
+                            </td>
+                            </tr>
+                        ))
+                        )}
+                    </tbody>
+                    </table>
+                </div>
+            </div>
+        )}
+
+        {/* PHOTOS TAB */}
+        {activeTab === 'PHOTOS' && (
+            <div className="animate-fade-in">
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="font-bold text-gray-700">Galeria de Fotos ({photos.length})</h3>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {photos.map(photo => (
+                        <div key={photo.id} className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm">
+                            <img src={photo.url} alt="User upload" className="w-full h-full object-cover" />
+                            
+                            {/* Overlay Controls - Visible by default on mobile, hover on desktop */}
+                            <div className="absolute inset-0 bg-black bg-opacity-20 md:bg-opacity-0 md:group-hover:bg-opacity-40 transition-all flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 space-x-2">
+                                <button 
+                                    onClick={() => setSelectedPhoto(photo)}
+                                    className="bg-white text-blue-900 p-2 rounded-full hover:bg-blue-50 shadow-lg transform transition-transform hover:scale-110"
+                                    title="Ver Comentários"
+                                >
+                                    <MessageCircle className="w-5 h-5" />
+                                </button>
+                                <button 
+                                    onClick={(e) => handleDeletePhoto(e, photo.id)}
+                                    className="bg-red-600 text-white p-2 rounded-full hover:bg-red-700 shadow-lg transform transition-transform hover:scale-110"
+                                    title="Excluir Foto"
+                                >
+                                    <Trash2 className="w-5 h-5 pointer-events-none" />
+                                </button>
+                            </div>
+                            
+                            <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate flex justify-between px-2">
+                                <span>{photo.uploader}</span>
+                                <span className="flex items-center"><MessageCircle className="w-3 h-3 mr-1"/>{photo.comments.length}</span>
+                            </div>
+                        </div>
+                    ))}
+                    {photos.length === 0 && (
+                        <div className="col-span-full py-12 text-center text-gray-500">
+                            O álbum está vazio.
+                        </div>
+                    )}
+                </div>
+
+                {/* Comment Management Modal */}
+                {selectedPhoto && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-lg shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+                            <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+                                <h3 className="font-bold text-blue-900">Gerenciar Comentários</h3>
+                                <button onClick={() => setSelectedPhoto(null)} className="text-gray-500 hover:text-gray-700">
+                                    <X className="w-6 h-6" />
+                                </button>
+                            </div>
+                            
+                            <div className="p-4 overflow-y-auto flex-1">
+                                <div className="flex items-center space-x-4 mb-4">
+                                    <img src={selectedPhoto.url} className="w-16 h-16 object-cover rounded" alt="Thumbnail" />
+                                    <div>
+                                        <p className="font-bold text-sm text-gray-800">Postado por: {selectedPhoto.uploader}</p>
+                                        <p className="text-xs text-gray-500">{selectedPhoto.caption}</p>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <h4 className="text-xs uppercase font-bold text-gray-400 tracking-wide">Comentários ({selectedPhoto.comments.length})</h4>
+                                    {selectedPhoto.comments.length === 0 ? (
+                                        <p className="text-sm text-gray-400 italic">Nenhum comentário nesta foto.</p>
+                                    ) : (
+                                        selectedPhoto.comments.map(comment => (
+                                            <div key={comment.id} className="bg-gray-50 p-3 rounded flex justify-between items-start border border-gray-100">
+                                                <div>
+                                                    <p className="text-sm font-bold text-blue-900">{comment.author}</p>
+                                                    <p className="text-sm text-gray-700">{comment.text}</p>
+                                                    <p className="text-[10px] text-gray-400 mt-1">{new Date(comment.createdAt).toLocaleDateString()}</p>
+                                                </div>
+                                                <button 
+                                                    onClick={() => handleDeleteComment(selectedPhoto.id, comment.id)}
+                                                    className="text-gray-400 hover:text-red-500 p-1"
+                                                    title="Excluir Comentário"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                            
+                            <div className="p-4 border-t bg-gray-50 rounded-b-lg text-right">
+                                <button 
+                                    onClick={() => setSelectedPhoto(null)} 
+                                    className="bg-blue-900 text-white px-4 py-2 rounded text-sm hover:bg-blue-800"
+                                >
+                                    Fechar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        )}
+
+        {/* SETTINGS TAB */}
+        {activeTab === 'SETTINGS' && (
+            <div className="animate-fade-in space-y-8">
+                {settingsMsg.text && (
+                    <div className={`p-4 rounded border ${settingsMsg.type === 'error' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-green-50 border-green-200 text-green-700'}`}>
+                        {settingsMsg.text}
+                    </div>
+                )}
+
+                {/* Cover Photo Settings */}
+                <div className="border border-gray-200 rounded-lg p-6">
+                    <h3 className="text-lg font-bold text-blue-900 mb-4 flex items-center">
+                        <Heart className="w-5 h-5 mr-2" />
+                        Foto da Capa do Convite
+                    </h3>
+                    <div className="space-y-4 max-w-lg">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Selecionar Imagem</label>
+                            <div className="flex items-center space-x-4">
+                                <div className="w-24 h-24 border-2 border-dashed border-gray-300 rounded-full flex items-center justify-center bg-gray-50 overflow-hidden">
+                                    {coverPhoto ? (
+                                        <img src={coverPhoto} alt="Capa" className="w-full h-full object-cover" />
+                                    ) : (
+                                        <span className="text-xs text-gray-400 text-center">Sem Imagem</span>
+                                    )}
+                                </div>
+                                <div className="flex flex-col space-y-2">
+                                    <input 
+                                        type="file" 
+                                        ref={coverPhotoInputRef}
+                                        className="hidden"
+                                        accept="image/*"
+                                        onChange={handleCoverPhotoUpload}
+                                    />
+                                    <button 
+                                        type="button"
+                                        onClick={() => coverPhotoInputRef.current?.click()}
+                                        className="bg-blue-100 text-blue-900 px-4 py-2 rounded text-sm hover:bg-blue-200 flex items-center"
+                                    >
+                                        <Upload className="w-4 h-4 mr-2" />
+                                        Fazer Upload
+                                    </button>
+                                    {coverPhoto && (
+                                        <button 
+                                            type="button"
+                                            onClick={handleRemoveCoverPhoto}
+                                            className="text-red-600 text-xs hover:text-red-800 flex items-center"
+                                        >
+                                            <Trash2 className="w-3 h-3 mr-1" /> Remover Foto
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                            <p className="text-xs text-gray-500 mt-2">Esta foto aparecerá em destaque na tela inicial do convite.</p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* PIX Config */}
+                <div className="border border-gray-200 rounded-lg p-6">
+                    <h3 className="text-lg font-bold text-blue-900 mb-4 flex items-center">
+                        <Gift className="w-5 h-5 mr-2" />
+                        Configuração de Presentes (PIX)
+                    </h3>
+                    <div className="space-y-4 max-w-lg">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Chave PIX (Texto)</label>
+                            <input 
+                                type="text"
+                                value={pixKey}
+                                onChange={e => setPixKey(e.target.value)}
+                                className="w-full border p-2 rounded"
+                                placeholder="CPF, Email ou Telefone"
+                            />
+                        </div>
+                        
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Imagem do QR Code</label>
+                            <div className="flex items-center space-x-4">
+                                <div className="w-24 h-24 border-2 border-dashed border-gray-300 rounded flex items-center justify-center bg-gray-50 overflow-hidden">
+                                    {pixQrCode ? (
+                                        <img src={pixQrCode} alt="Preview" className="w-full h-full object-cover" />
+                                    ) : (
+                                        <span className="text-xs text-gray-400 text-center">Sem Imagem</span>
+                                    )}
+                                </div>
+                                <div>
+                                    <input 
+                                        type="file" 
+                                        ref={pixFileInputRef}
+                                        className="hidden"
+                                        accept="image/*"
+                                        onChange={handlePixUpload}
+                                    />
+                                    <button 
+                                        type="button"
+                                        onClick={() => pixFileInputRef.current?.click()}
+                                        className="bg-blue-100 text-blue-900 px-4 py-2 rounded text-sm hover:bg-blue-200 flex items-center"
+                                    >
+                                        <Upload className="w-4 h-4 mr-2" />
+                                        Fazer Upload
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button 
+                            onClick={handleSavePix}
+                            className="bg-blue-900 text-white px-4 py-2 rounded hover:bg-blue-800 flex items-center"
+                        >
+                            <Check className="w-4 h-4 mr-2" />
+                            Salvar Configuração PIX
+                        </button>
+                    </div>
+                </div>
+
+                {/* Password Change */}
+                <div className="border border-gray-200 rounded-lg p-6">
+                    <h3 className="text-lg font-bold text-blue-900 mb-4 flex items-center">
+                        <Key className="w-5 h-5 mr-2" />
+                        Alterar Senha de Acesso
+                    </h3>
+                    <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Nova Senha</label>
+                            <input 
+                                type="password" 
+                                value={newPassword}
+                                onChange={e => setNewPassword(e.target.value)}
+                                className="w-full border border-gray-300 rounded p-2 mt-1"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Confirmar Nova Senha</label>
+                            <input 
+                                type="password" 
+                                value={confirmPassword}
+                                onChange={e => setConfirmPassword(e.target.value)}
+                                className="w-full border border-gray-300 rounded p-2 mt-1"
+                            />
+                        </div>
+                        <button 
+                            type="submit"
+                            className="bg-pink-600 text-white px-4 py-2 rounded hover:bg-pink-700 flex items-center"
+                        >
+                            <Check className="w-4 h-4 mr-2" />
+                            Atualizar Senha
+                        </button>
+                    </form>
+                </div>
+            </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default AdminPanel;
