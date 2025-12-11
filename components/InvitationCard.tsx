@@ -70,7 +70,7 @@ const InvitationCard: React.FC<InvitationCardProps> = ({ onNavigate }) => {
 
             <h1 className="text-blue-900 leading-none drop-shadow-sm flex flex-col items-center">
                 <span className="font-script text-7xl md:text-8xl mb-2">Cynthya</span>
-                <span className="font-serif-display text-3xl md:text-4xl text-red-800 my-1">&</span>
+                <span className="font-serif-display text-3xl md:text-4xl text-fuchsia-700 my-1">&</span>
                 <span className="font-script text-7xl md:text-8xl mt-2">Madilson</span>
             </h1>
         </div>

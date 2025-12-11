@@ -58,7 +58,7 @@ const RSVPForm: React.FC = () => {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-pink-500 focus:border-transparent outline-none transition-all"
+            className="w-full px-4 py-2 bg-slate-800 text-white placeholder-slate-400 border border-slate-600 rounded-md focus:ring-2 focus:ring-pink-500 focus:border-transparent outline-none transition-all"
             placeholder="Ex: João da Silva"
           />
         </div>
@@ -69,10 +69,10 @@ const RSVPForm: React.FC = () => {
             <select
               value={adults}
               onChange={(e) => setAdults(Number(e.target.value))}
-              className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-pink-500 outline-none"
+              className="w-full px-4 py-2 bg-slate-800 text-white border border-slate-600 rounded-md focus:ring-2 focus:ring-pink-500 outline-none"
             >
               {[1, 2, 3, 4, 5].map(n => (
-                <option key={n} value={n}>{n}</option>
+                <option key={n} value={n} className="bg-slate-800 text-white">{n}</option>
               ))}
             </select>
           </div>
@@ -81,10 +81,10 @@ const RSVPForm: React.FC = () => {
             <select
               value={children}
               onChange={(e) => setChildren(Number(e.target.value))}
-              className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-pink-500 outline-none"
+              className="w-full px-4 py-2 bg-slate-800 text-white border border-slate-600 rounded-md focus:ring-2 focus:ring-pink-500 outline-none"
             >
               {[0, 1, 2, 3, 4, 5].map(n => (
-                <option key={n} value={n}>{n}</option>
+                <option key={n} value={n} className="bg-slate-800 text-white">{n}</option>
               ))}
             </select>
           </div>
@@ -96,7 +96,7 @@ const RSVPForm: React.FC = () => {
             rows={3}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-pink-500 outline-none resize-none"
+            className="w-full px-4 py-2 bg-slate-800 text-white placeholder-slate-400 border border-slate-600 rounded-md focus:ring-2 focus:ring-pink-500 outline-none resize-none"
             placeholder="Deixe uma mensagem de carinho..."
           />
         </div>

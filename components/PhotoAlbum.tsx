@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StorageService } from '../services/storageService';
 import { Photo } from '../types';
-import { Camera, Heart, MessageCircle, Send, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Camera, Heart, MessageCircle, Send, X, Trash2, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 
 interface FlyingHeart {
   id: number;
@@ -29,8 +29,12 @@ const PhotoAlbum: React.FC = () => {
   // State for Carousel
   const [currentSlide, setCurrentSlide] = useState(0);
 
+  // Admin state
+  const [isAdmin, setIsAdmin] = useState(false);
+
   useEffect(() => {
     loadPhotos();
+    setIsAdmin(StorageService.isAdminLoggedIn());
   }, []);
 
   const loadPhotos = () => {
@@ -118,17 +122,108 @@ const PhotoAlbum: React.FC = () => {
   };
 
   const handleDeletePhoto = (photoId: string) => {
-    // Check if user is admin via simple prompt
-    const password = prompt("Para excluir, digite a senha de administrador:");
-    if (password === null) return; // User cancelled
-
-    if (password === StorageService.getAdminPassword()) {
+    // Only logged in admins can see the button to trigger this
+    if (window.confirm("Tem certeza que deseja excluir esta foto?")) {
         const updatedPhotos = StorageService.deletePhoto(photoId);
         setPhotos(updatedPhotos);
-        alert("Foto excluída com sucesso!");
-    } else {
-        alert("Senha incorreta.");
     }
+  };
+
+  const handleDownloadFramed = (photoUrl: string) => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    
+    // Crucial for external images (like the placeholder ones) to avoid tainted canvas errors
+    img.crossOrigin = "anonymous"; 
+    img.src = photoUrl;
+
+    img.onload = () => {
+        // Define dimensions for Higher Quality Download (Increased Resolution)
+        const padding = 100;
+        const bottomTextSpace = 450; 
+        const targetWidth = 1800; // Increased from 1200 for better quality
+        const scale = targetWidth / img.width;
+        const targetHeight = img.height * scale;
+
+        // Set canvas size
+        canvas.width = targetWidth + (padding * 2);
+        canvas.height = targetHeight + (padding * 2) + bottomTextSpace;
+
+        if (!ctx) return;
+
+        // 1. Draw White Background (Card Stock effect)
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 2. Draw Image with Shadow for Depth
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.2)";
+        ctx.shadowBlur = 25;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 10;
+        ctx.drawImage(img, padding, padding, targetWidth, targetHeight);
+        ctx.restore();
+
+        // 3. Draw Outer Decorative Border (Double Line)
+        ctx.strokeStyle = '#e2e8f0'; // Light gray
+        ctx.lineWidth = 2;
+        ctx.strokeRect(30, 30, canvas.width - 60, canvas.height - 60);
+        
+        ctx.strokeStyle = '#cbd5e1'; // Slightly darker gray
+        ctx.lineWidth = 1;
+        ctx.strokeRect(45, 45, canvas.width - 90, canvas.height - 90);
+
+        // 4. Text Configuration
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        const centerX = canvas.width / 2;
+        const footerCenterY = padding + targetHeight + (bottomTextSpace / 2);
+
+        // -- Text: Casamento
+        ctx.font = '36px "Cinzel", serif';
+        ctx.fillStyle = '#9ca3af'; // gray-400
+        ctx.fillText('CASAMENTO', centerX, footerCenterY - 130);
+
+        // -- Text: Names (Cynthya & Madilson)
+        ctx.font = '130px "Great Vibes", cursive'; // Larger name
+        ctx.fillStyle = '#1e3a8a'; // blue-900
+        ctx.fillText('Cynthya & Madilson', centerX, footerCenterY - 40);
+        
+        // -- Text: Date
+        ctx.font = 'bold 42px "Cinzel", serif';
+        ctx.fillStyle = '#a21caf'; // fuchsia-700
+        ctx.fillText('27 . 12 . 2025', centerX, footerCenterY + 40);
+
+        // -- Text: Verse (BOLD as requested)
+        // Using "bold italic" to make it stand out strongly
+        ctx.font = 'bold italic 34px "Cinzel", serif'; 
+        ctx.fillStyle = '#374151'; // gray-700 (darker for readability)
+        const verseText = '"Acima de tudo, porém, revistam-se do amor, que é o elo perfeito."';
+        ctx.fillText(verseText, centerX, footerCenterY + 110);
+
+        ctx.font = 'bold 26px "Cinzel", serif';
+        ctx.fillStyle = '#1e3a8a'; // blue-900
+        ctx.fillText('Colossenses 3:14', centerX, footerCenterY + 160);
+
+        // 5. Trigger Download
+        try {
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.95); // High quality JPG
+            const link = document.createElement('a');
+            link.download = `Lembranca-Cynthya-Madilson-${Date.now()}.jpg`;
+            link.href = dataUrl;
+            link.click();
+        } catch (e) {
+            console.error("Canvas export failed", e);
+            alert("Não foi possível gerar a moldura. Tentando baixar original...");
+            // Fallback
+            const link = document.createElement('a');
+            link.href = photoUrl;
+            link.download = 'foto-casamento.jpg';
+            link.click();
+        }
+    };
   };
 
   // Get top 5 photos for carousel
@@ -137,6 +232,44 @@ const PhotoAlbum: React.FC = () => {
   return (
     <div className="pb-20 max-w-2xl mx-auto">
       
+      {/* Elegant Header Frame */}
+      <div className="mb-8 mt-2 relative p-8 bg-white rounded-sm shadow-sm border border-blue-50 overflow-hidden mx-4 md:mx-0">
+          {/* Decorative Corner Borders */}
+          <div className="absolute top-2 left-2 w-8 h-8 border-t-2 border-l-2 border-blue-200"></div>
+          <div className="absolute top-2 right-2 w-8 h-8 border-t-2 border-r-2 border-blue-200"></div>
+          <div className="absolute bottom-2 left-2 w-8 h-8 border-b-2 border-l-2 border-blue-200"></div>
+          <div className="absolute bottom-2 right-2 w-8 h-8 border-b-2 border-r-2 border-blue-200"></div>
+          
+          {/* Inner Double Border Frame */}
+          <div className="absolute inset-4 border-2 border-double border-blue-900/10 pointer-events-none"></div>
+
+          <div className="relative z-10 text-center">
+              <p className="font-serif-display text-[10px] md:text-xs tracking-[0.4em] text-gray-400 uppercase mb-2">
+                  Casamento
+              </p>
+              <h1 className="font-script text-5xl md:text-6xl text-blue-900 mb-3 leading-tight">
+                  Cynthya <span className="text-fuchsia-700 text-3xl align-middle">&</span> Madilson
+              </h1>
+              <div className="flex items-center justify-center gap-3">
+                  <span className="h-px w-8 bg-blue-200/50"></span>
+                  <span className="font-serif-display text-sm md:text-base text-blue-800 font-semibold tracking-widest">
+                      27 . 12 . 2025
+                  </span>
+                  <span className="h-px w-8 bg-blue-200/50"></span>
+              </div>
+              
+              {/* Verse Display (Screen) */}
+              <div className="mt-4 max-w-md mx-auto">
+                <p className="font-serif-display text-gray-700 font-bold italic text-xs md:text-sm leading-relaxed drop-shadow-sm">
+                    "Acima de tudo, porém, revistam-se do amor, que é o elo perfeito."
+                </p>
+                <p className="font-serif-display text-blue-900 font-bold text-[10px] uppercase tracking-widest mt-1">
+                    Colossenses 3:14
+                </p>
+              </div>
+          </div>
+      </div>
+
       {/* Carousel Section */}
       {featuredPhotos.length > 0 && (
         <div className="relative w-full h-64 md:h-80 mb-8 rounded-xl overflow-hidden shadow-xl bg-gray-200 group">
@@ -211,14 +344,14 @@ const PhotoAlbum: React.FC = () => {
                 placeholder="Seu nome"
                 value={uploaderName}
                 onChange={e => setUploaderName(e.target.value)}
-                className="w-full border p-2 rounded focus:ring-2 focus:ring-pink-500 outline-none"
+                className="w-full border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-2 rounded focus:ring-2 focus:ring-pink-500 outline-none"
               />
               <input
                 type="text"
                 placeholder="Legenda (opcional)"
                 value={caption}
                 onChange={e => setCaption(e.target.value)}
-                className="w-full border p-2 rounded focus:ring-2 focus:ring-pink-500 outline-none"
+                className="w-full border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-2 rounded focus:ring-2 focus:ring-pink-500 outline-none"
               />
               <div className="flex space-x-2">
                 <button 
@@ -246,66 +379,86 @@ const PhotoAlbum: React.FC = () => {
       {/* Feed */}
       <div className="space-y-6">
         {photos.map(photo => (
-          <div key={photo.id} className="bg-white rounded-lg shadow-lg overflow-hidden border border-gray-100 transition-all hover:shadow-xl">
-            <div className="p-3 flex items-center justify-between">
+          <div key={photo.id} className="bg-white rounded-sm shadow-md overflow-hidden border border-gray-100 transition-all hover:shadow-xl">
+            {/* Header: User Info */}
+            <div className="p-3 flex items-center justify-between border-b border-gray-50">
               <div className="flex items-center">
-                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-900 flex items-center justify-center font-bold text-sm">
+                <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-100 text-blue-900 flex items-center justify-center font-bold text-sm">
                   {photo.uploader.charAt(0).toUpperCase()}
                 </div>
                 <span className="ml-2 font-semibold text-sm text-gray-800">{photo.uploader}</span>
               </div>
               
-              <button 
-                onClick={() => handleDeletePhoto(photo.id)}
-                className="text-gray-300 hover:text-red-500 p-1 rounded-full transition-colors"
-                title="Excluir (Admin)"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {isAdmin && (
+                <button 
+                  onClick={() => handleDeletePhoto(photo.id)}
+                  className="text-gray-300 hover:text-red-500 p-1 rounded-full transition-colors"
+                  title="Excluir"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
             
-            <img src={photo.url} alt={photo.caption} className="w-full h-auto max-h-96 object-cover" />
+            {/* Image Container with Visual Frame Effect */}
+            <div className="p-2 bg-white">
+                <div className="relative overflow-hidden border border-gray-100">
+                    <img src={photo.url} alt={photo.caption} className="w-full h-auto max-h-96 object-cover block" />
+                </div>
+            </div>
             
-            <div className="p-4">
-              <div className="flex items-center space-x-4 mb-2">
-                <button 
-                  onClick={() => handleLike(photo.id)} 
-                  className="flex items-center space-x-1 text-gray-600 hover:text-red-500 relative group"
-                >
-                  <Heart className={`w-6 h-6 transition-transform duration-200 active:scale-125 ${photo.likes > 0 ? 'text-red-500 fill-red-500' : ''}`} />
-                  <span>{photo.likes}</span>
+            {/* Action Bar */}
+            <div className="px-4 py-3 bg-white">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-4">
+                    <button 
+                    onClick={() => handleLike(photo.id)} 
+                    className="flex items-center space-x-1 text-gray-600 hover:text-red-500 relative group"
+                    >
+                    <Heart className={`w-6 h-6 transition-transform duration-200 active:scale-125 ${photo.likes > 0 ? 'text-red-500 fill-red-500' : ''}`} />
+                    <span className="text-sm font-medium">{photo.likes}</span>
 
-                  {/* Floating Hearts Animation Container */}
-                  {flyingHearts[photo.id]?.map((heart) => (
-                    <Heart 
-                      key={heart.id}
-                      className="w-5 h-5 text-red-500 fill-red-500 absolute bottom-4 animate-float-heart pointer-events-none"
-                      style={{
-                        left: `${heart.left}px`,
-                        animationDelay: `${heart.delay}s`,
-                        // We use a CSS variable for the horizontal trajectory in the keyframe
-                        // @ts-ignore
-                        '--tx': `${heart.tx}px`
-                      }}
-                    />
-                  ))}
-                </button>
-                <button onClick={() => setActiveCommentId(activeCommentId === photo.id ? null : photo.id)} className="flex items-center space-x-1 text-gray-600 hover:text-blue-500 transition-colors">
-                  <MessageCircle className="w-6 h-6" />
-                  <span>{photo.comments.length}</span>
+                    {/* Floating Hearts Animation */}
+                    {flyingHearts[photo.id]?.map((heart) => (
+                        <Heart 
+                        key={heart.id}
+                        className="w-5 h-5 text-red-500 fill-red-500 absolute bottom-4 animate-float-heart pointer-events-none"
+                        style={{
+                            left: `${heart.left}px`,
+                            animationDelay: `${heart.delay}s`,
+                            // @ts-ignore
+                            '--tx': `${heart.tx}px`
+                        }}
+                        />
+                    ))}
+                    </button>
+                    <button onClick={() => setActiveCommentId(activeCommentId === photo.id ? null : photo.id)} className="flex items-center space-x-1 text-gray-600 hover:text-blue-500 transition-colors">
+                    <MessageCircle className="w-6 h-6" />
+                    <span className="text-sm font-medium">{photo.comments.length}</span>
+                    </button>
+                </div>
+
+                {/* Save with Frame Button */}
+                <button 
+                    onClick={() => handleDownloadFramed(photo.url)}
+                    className="flex items-center space-x-1 text-fuchsia-700 hover:text-fuchsia-900 bg-fuchsia-50 hover:bg-fuchsia-100 px-3 py-1.5 rounded-full transition-colors"
+                    title="Baixar Lembrança com Moldura"
+                >
+                    <Download className="w-4 h-4" />
+                    <span className="text-xs font-bold uppercase tracking-wide">Salvar Lembrança</span>
                 </button>
               </div>
 
               {photo.caption && (
-                <p className="text-gray-800 mb-2">
-                  <span className="font-bold mr-2">{photo.uploader}</span>
+                <p className="text-gray-800 text-sm mb-2">
+                  <span className="font-bold mr-2 text-blue-900">{photo.uploader}</span>
                   {photo.caption}
                 </p>
               )}
 
               {/* Comments Section */}
               {activeCommentId === photo.id && (
-                <div className="mt-4 bg-gray-50 p-3 rounded-lg animate-fade-in">
+                <div className="mt-4 bg-gray-50 p-3 rounded-lg animate-fade-in border border-gray-100">
                   <div className="max-h-32 overflow-y-auto space-y-2 mb-3">
                     {photo.comments.map(c => (
                       <div key={c.id} className="text-sm">
@@ -319,7 +472,7 @@ const PhotoAlbum: React.FC = () => {
                     <input 
                       type="text" 
                       placeholder="Seu nome" 
-                      className="text-sm border p-1 rounded focus:border-pink-500 outline-none"
+                      className="text-sm border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-1 rounded focus:border-pink-500 outline-none"
                       value={commentAuthor}
                       onChange={e => setCommentAuthor(e.target.value)}
                     />
@@ -327,7 +480,7 @@ const PhotoAlbum: React.FC = () => {
                         <input 
                         type="text" 
                         placeholder="Escreva um comentário..." 
-                        className="flex-1 text-sm border p-1 rounded-l focus:border-pink-500 outline-none"
+                        className="flex-1 text-sm border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-1 rounded-l focus:border-pink-500 outline-none"
                         value={commentText}
                         onChange={e => setCommentText(e.target.value)}
                         />

@@ -5,6 +5,7 @@ const PHOTOS_KEY = 'wedding_app_photos';
 const ADMIN_PASSWORD_KEY = 'wedding_app_admin_password';
 const PIX_CONFIG_KEY = 'wedding_app_pix_config';
 const COVER_PHOTO_KEY = 'wedding_app_cover_photo';
+const ADMIN_SESSION_KEY = 'wedding_app_admin_session';
 
 // Helper to simulate delay
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -101,6 +102,13 @@ export const StorageService = {
     return photos;
   },
 
+  deletePhotos: (ids: string[]): Photo[] => {
+    const idsSet = new Set(ids.map(id => String(id)));
+    const photos = StorageService.getPhotos().filter(p => !idsSet.has(String(p.id)));
+    localStorage.setItem(PHOTOS_KEY, JSON.stringify(photos));
+    return photos;
+  },
+
   addComment: (photoId: string, author: string, text: string) => {
     const photos = StorageService.getPhotos();
     const photoIndex = photos.findIndex(p => p.id === photoId);
@@ -153,6 +161,18 @@ export const StorageService = {
 
   setAdminPassword: (password: string): void => {
     localStorage.setItem(ADMIN_PASSWORD_KEY, password);
+  },
+
+  loginAdmin: (): void => {
+    localStorage.setItem(ADMIN_SESSION_KEY, 'true');
+  },
+
+  logoutAdmin: (): void => {
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+  },
+
+  isAdminLoggedIn: (): boolean => {
+    return localStorage.getItem(ADMIN_SESSION_KEY) === 'true';
   },
 
   getCoverPhoto: (): string => {

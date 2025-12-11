@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StorageService } from '../services/storageService';
 import { Guest, Photo, PixConfig } from '../types';
-import { Lock, LogOut, Trash2, Settings, Key, Check, Users, Image as ImageIcon, Gift, Upload, MessageCircle, X, Heart } from 'lucide-react';
+import { Lock, LogOut, Trash2, Settings, Key, Check, Users, Image as ImageIcon, Gift, Upload, MessageCircle, X, Heart, CheckSquare, Square } from 'lucide-react';
 
 type AdminTab = 'GUESTS' | 'PHOTOS' | 'SETTINGS';
 
@@ -16,6 +16,7 @@ const AdminPanel: React.FC = () => {
   // Data States
   const [guests, setGuests] = useState<Guest[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   
   // Settings States
@@ -32,10 +33,19 @@ const AdminPanel: React.FC = () => {
   const [coverPhoto, setCoverPhoto] = useState('');
   const coverPhotoInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (StorageService.isAdminLoggedIn()) {
+        setIsAuthenticated(true);
+        loadData();
+        loadSettingsData();
+    }
+  }, []);
+
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     const storedPassword = StorageService.getAdminPassword();
     if (username === 'admin' && password === storedPassword) {
+      StorageService.loginAdmin();
       setIsAuthenticated(true);
       loadData();
       loadSettingsData();
@@ -43,6 +53,11 @@ const AdminPanel: React.FC = () => {
     } else {
       setError('Credenciais inválidas');
     }
+  };
+
+  const handleLogout = () => {
+      StorageService.logoutAdmin();
+      setIsAuthenticated(false);
   };
 
   const loadData = () => {
@@ -67,14 +82,42 @@ const AdminPanel: React.FC = () => {
 
   // --- Photo Actions ---
   const handleDeletePhoto = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
     e.stopPropagation(); // Prevent bubbling issues
     if (window.confirm('Tem certeza que deseja excluir esta foto permanentemente?')) {
       const updatedPhotos = StorageService.deletePhoto(id);
       setPhotos(updatedPhotos);
+      setSelectedPhotoIds(prev => prev.filter(pid => pid !== id)); // Remove from selection if it was there
       if (selectedPhoto?.id === id) {
           setSelectedPhoto(null);
       }
     }
+  };
+
+  // --- Bulk Photo Actions ---
+  const togglePhotoSelection = (id: string) => {
+      setSelectedPhotoIds(prev => 
+          prev.includes(id) 
+              ? prev.filter(pId => pId !== id) 
+              : [...prev, id]
+      );
+  };
+
+  const handleSelectAll = () => {
+      if (selectedPhotoIds.length === photos.length) {
+          setSelectedPhotoIds([]); // Deselect all
+      } else {
+          setSelectedPhotoIds(photos.map(p => p.id)); // Select all
+      }
+  };
+
+  const handleBulkDelete = () => {
+      if (selectedPhotoIds.length === 0) return;
+      
+      // Confirmation removed as requested
+      const updatedPhotos = StorageService.deletePhotos(selectedPhotoIds);
+      setPhotos(updatedPhotos);
+      setSelectedPhotoIds([]);
   };
 
   const handleDeleteComment = (photoId: string, commentId: string) => {
@@ -165,7 +208,7 @@ const AdminPanel: React.FC = () => {
               type="text" 
               value={username} 
               onChange={e => setUsername(e.target.value)}
-              className="w-full border p-2 rounded mt-1"
+              className="w-full border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-2 rounded mt-1 outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="admin"
             />
           </div>
@@ -175,7 +218,7 @@ const AdminPanel: React.FC = () => {
               type="password" 
               value={password} 
               onChange={e => setPassword(e.target.value)}
-              className="w-full border p-2 rounded mt-1"
+              className="w-full border border-slate-600 bg-slate-800 text-white p-2 rounded mt-1 outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           {error && <p className="text-red-500 text-sm text-center">{error}</p>}
@@ -193,10 +236,10 @@ const AdminPanel: React.FC = () => {
       <div className="bg-blue-900 text-white p-6 flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-serif-display">Painel Administrativo</h2>
-          <p className="text-blue-200 text-sm">Olá, {username}</p>
+          <p className="text-blue-200 text-sm">Olá, {username || 'Admin'}</p>
         </div>
         <button 
-            onClick={() => setIsAuthenticated(false)} 
+            onClick={handleLogout} 
             className="p-2 rounded-full text-blue-200 hover:text-white hover:bg-blue-800"
             title="Sair"
         >
@@ -296,38 +339,81 @@ const AdminPanel: React.FC = () => {
         {/* PHOTOS TAB */}
         {activeTab === 'PHOTOS' && (
             <div className="animate-fade-in">
-                <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-gray-700">Galeria de Fotos ({photos.length})</h3>
+                {/* Bulk Actions Bar */}
+                <div className="flex justify-between items-center mb-4 bg-gray-50 p-3 rounded-lg border border-gray-100">
+                    <div className="flex items-center space-x-4">
+                        <button 
+                            onClick={handleSelectAll}
+                            className="flex items-center space-x-2 text-sm text-gray-600 hover:text-blue-900 font-medium"
+                        >
+                            {selectedPhotoIds.length > 0 && selectedPhotoIds.length === photos.length ? (
+                                <CheckSquare className="w-5 h-5 text-blue-600" />
+                            ) : (
+                                <Square className="w-5 h-5" />
+                            )}
+                            <span>Selecionar Tudo</span>
+                        </button>
+                        <span className="text-sm text-gray-400">
+                            {selectedPhotoIds.length} selecionada(s)
+                        </span>
+                    </div>
+
+                    {selectedPhotoIds.length > 0 && (
+                        <button 
+                            onClick={handleBulkDelete}
+                            className="flex items-center space-x-2 bg-red-100 text-red-700 px-3 py-1.5 rounded-md hover:bg-red-200 transition-colors text-sm font-bold"
+                        >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Excluir ({selectedPhotoIds.length}) Selecionadas</span>
+                        </button>
+                    )}
                 </div>
+
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    {photos.map(photo => (
-                        <div key={photo.id} className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm">
-                            <img src={photo.url} alt="User upload" className="w-full h-full object-cover" />
-                            
-                            {/* Overlay Controls - Visible by default on mobile, hover on desktop */}
-                            <div className="absolute inset-0 bg-black bg-opacity-20 md:bg-opacity-0 md:group-hover:bg-opacity-40 transition-all flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 space-x-2">
-                                <button 
-                                    onClick={() => setSelectedPhoto(photo)}
-                                    className="bg-white text-blue-900 p-2 rounded-full hover:bg-blue-50 shadow-lg transform transition-transform hover:scale-110"
-                                    title="Ver Comentários"
-                                >
-                                    <MessageCircle className="w-5 h-5" />
-                                </button>
-                                <button 
-                                    onClick={(e) => handleDeletePhoto(e, photo.id)}
-                                    className="bg-red-600 text-white p-2 rounded-full hover:bg-red-700 shadow-lg transform transition-transform hover:scale-110"
-                                    title="Excluir Foto"
-                                >
-                                    <Trash2 className="w-5 h-5 pointer-events-none" />
-                                </button>
+                    {photos.map(photo => {
+                        const isSelected = selectedPhotoIds.includes(photo.id);
+                        return (
+                            <div 
+                                key={photo.id} 
+                                className={`group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm cursor-pointer border-2 transition-all ${isSelected ? 'border-blue-500 ring-2 ring-blue-200' : 'border-transparent'}`}
+                                onClick={() => togglePhotoSelection(photo.id)}
+                            >
+                                <img src={photo.url} alt="User upload" className={`w-full h-full object-cover transition-opacity ${isSelected ? 'opacity-80' : ''}`} />
+                                
+                                {/* Checkbox Overlay */}
+                                <div className="absolute top-2 left-2 z-20">
+                                    <div className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-blue-600 border-blue-600' : 'bg-white/70 border-gray-400 group-hover:bg-white'}`}>
+                                        {isSelected && <Check className="w-4 h-4 text-white" />}
+                                    </div>
+                                </div>
+                                
+                                {/* Overlay Controls */}
+                                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
+                                    <div className="pointer-events-auto flex space-x-2">
+                                         <button 
+                                            onClick={(e) => { e.stopPropagation(); setSelectedPhoto(photo); }}
+                                            className="bg-white text-blue-900 p-2 rounded-full hover:bg-blue-50 shadow-lg transform transition-transform hover:scale-110"
+                                            title="Ver Comentários"
+                                        >
+                                            <MessageCircle className="w-5 h-5" />
+                                        </button>
+                                        <button 
+                                            onClick={(e) => handleDeletePhoto(e, photo.id)}
+                                            className="bg-red-600 text-white p-2 rounded-full hover:bg-red-700 shadow-lg transform transition-transform hover:scale-110"
+                                            title="Excluir Foto"
+                                        >
+                                            <Trash2 className="w-5 h-5" />
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate flex justify-between px-2">
+                                    <span>{photo.uploader}</span>
+                                    <span className="flex items-center"><MessageCircle className="w-3 h-3 mr-1"/>{photo.comments.length}</span>
+                                </div>
                             </div>
-                            
-                            <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate flex justify-between px-2">
-                                <span>{photo.uploader}</span>
-                                <span className="flex items-center"><MessageCircle className="w-3 h-3 mr-1"/>{photo.comments.length}</span>
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                     {photos.length === 0 && (
                         <div className="col-span-full py-12 text-center text-gray-500">
                             O álbum está vazio.
@@ -465,7 +551,7 @@ const AdminPanel: React.FC = () => {
                                 type="text"
                                 value={pixKey}
                                 onChange={e => setPixKey(e.target.value)}
-                                className="w-full border p-2 rounded"
+                                className="w-full border border-slate-600 bg-slate-800 text-white placeholder-slate-400 p-2 rounded outline-none"
                                 placeholder="CPF, Email ou Telefone"
                             />
                         </div>
@@ -523,7 +609,7 @@ const AdminPanel: React.FC = () => {
                                 type="password" 
                                 value={newPassword}
                                 onChange={e => setNewPassword(e.target.value)}
-                                className="w-full border border-gray-300 rounded p-2 mt-1"
+                                className="w-full border border-slate-600 bg-slate-800 text-white p-2 rounded mt-1 outline-none"
                             />
                         </div>
                         <div>
@@ -532,7 +618,7 @@ const AdminPanel: React.FC = () => {
                                 type="password" 
                                 value={confirmPassword}
                                 onChange={e => setConfirmPassword(e.target.value)}
-                                className="w-full border border-gray-300 rounded p-2 mt-1"
+                                className="w-full border border-slate-600 bg-slate-800 text-white p-2 rounded mt-1 outline-none"
                             />
                         </div>
                         <button 
